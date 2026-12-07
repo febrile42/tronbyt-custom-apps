@@ -519,7 +519,9 @@ def render_radar_view(flight, home_lat, home_lon, angle_offset = 0, scale = 1, c
         main_align = "start",
         cross_align = "center",
         children = [
-            radar_visual,
+            # Fixed size: a plane near the edge of the range would otherwise widen the
+            # radar and push the readout off the right of the display.
+            render.Box(width = 32 * scale, height = 32 * scale, child = radar_visual),
             render.Box(width = 1 * scale, height = 32 * scale, color = "#000"),  # Spacer
             render.Column(
                 expanded = True,
