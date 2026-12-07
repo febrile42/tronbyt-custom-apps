@@ -459,14 +459,14 @@ def skip_execution():
     print("skip_execution")
     return []
 
-def render_radar_view(flight, home_lat, home_lon, angle_offset = 0, scale = 1, colors = None, plane_img = None):
+def render_radar_view(flight, home_lat, home_lon, angle_offset = 0, scale = 1, colors = None, plane_img = None, radius_km = 50):
     if not home_lat or not home_lon:
         return render.Box(width = 64 * scale, height = 32 * scale, color = "#000", child = render.Text("No Loc"))
 
     plane_lat = flight["latitude"]
     plane_lon = flight["longitude"]
 
-    px, py = calculate_radar_position(home_lat, home_lon, plane_lat, plane_lon, angle_offset)
+    px, py = calculate_radar_position(home_lat, home_lon, plane_lat, plane_lon, angle_offset, radius_km)
 
     radar_visual = render.Stack(
         children = [
@@ -526,7 +526,7 @@ def render_radar_view(flight, home_lat, home_lon, angle_offset = 0, scale = 1, c
                 main_align = "space_evenly",
                 cross_align = "start",
                 children = [
-                    render.Text("Alt: %dk" % int((flight.get("altitude", 0) + 500) / 1000), font = "tom-thumb", color = colors["alt"]),
+                    render.Text(format_altitude(flight.get("altitude") or 0), font = "tom-thumb", color = colors["alt"]),
                     render.Text("Dst: %d" % int(flight.get("distance", 0)), font = "tom-thumb", color = colors["dst"]),
                     render.Text("Hdg: %d" % int(flight.get("heading", 0)), font = "tom-thumb", color = colors["hdg"]),
                     render.Text("Spd: %d" % int(flight.get("ground_speed", 0)), font = "tom-thumb", color = colors["spd"]),
@@ -535,11 +535,33 @@ def render_radar_view(flight, home_lat, home_lon, angle_offset = 0, scale = 1, c
         ],
     )
 
-def filter_flight(flight, show_all_aircraft = False):
+def parse_int(value, default):
+    if type(value) == "string":
+        value = value.strip()
+        if value.isdigit():
+            return int(value)
+    return default
+
+def filter_flight(flight, show_all_aircraft = False, min_altitude = 1000):
     return all([
-        show_all_aircraft or flight["airline_icao"],
-        flight["altitude"] >= 1000,
+        show_all_aircraft or flight.get("airline_icao"),
+        not flight.get("on_ground"),
+        (flight.get("altitude") or 0) >= min_altitude,
     ])
+
+def slant_distance_km(flight):
+    # Straight-line distance from home to the aircraft, counting its height:
+    # the best cheap proxy for which plane you can actually hear.
+    ground_km = flight.get("distance") or 0
+    alt_km = (flight.get("altitude") or 0) * 0.0003048
+    return math.sqrt(ground_km * ground_km + alt_km * alt_km)
+
+def format_altitude(feet):
+    if feet >= 10000:
+        return "Alt: %dk" % int((feet + 500) / 1000)
+    if feet >= 1000:
+        return "Alt:%d" % (int((feet + 50) / 100) * 100)
+    return "Alt: %d" % (int((feet + 25) / 50) * 50)
 
 def main(config):
     #If hardcoding HA info in applet, replace values below with yours. REMOVE EVERYTHING AFTER THE = and add your values
@@ -554,6 +576,9 @@ def main(config):
     show_all_aircraft = config.bool("show_all_aircraft")
     logostream_api_key = config.get("logostream_api_key")
     tail_direction = config.get("tail_direction", "flipped")
+    min_altitude = parse_int(config.get("min_altitude"), 1000)
+    sort_by = config.get("sort_by", "altitude")
+    radar_radius_km = parse_int(config.get("radar_radius_km"), 50) or 50
 
     scale = 2 if canvas.is2x() else 1
 
@@ -587,12 +612,15 @@ def main(config):
         entity_status = get_entity_status(ha_server, entity_id, token)
         extracted_attributes = entity_status["attributes"] if entity_status and "attributes" in entity_status else dict()
         flights = extracted_attributes["flights"] if "flights" in extracted_attributes else dict()
-        matches_filters = [flight for flight in flights if filter_flight(flight, show_all_aircraft)]
-        sorted_matches = sorted(
-            matches_filters,
-            key = lambda flight: flight["altitude"],
-            reverse = False,
-        )
+        matches_filters = [flight for flight in flights if filter_flight(flight, show_all_aircraft, min_altitude)]
+        if sort_by == "closest":
+            sorted_matches = sorted(matches_filters, key = slant_distance_km)
+        else:
+            sorted_matches = sorted(
+                matches_filters,
+                key = lambda flight: flight.get("altitude") or 0,
+                reverse = False,
+            )
 
         loc = get_ha_location(ha_server, token)
         if loc:
@@ -700,7 +728,7 @@ def main(config):
             "hdg": config.get("heading_color", "#0000ff"),
             "spd": config.get("speed_color", "#ffff00"),
         }
-        radar = render_radar_view(sorted_matches[0], home_lat, home_lon, radar_offset, scale, radar_colors, tiny_ico)
+        radar = render_radar_view(sorted_matches[0], home_lat, home_lon, radar_offset, scale, radar_colors, tiny_ico, radar_radius_km)
 
     if radar:
         return render.Root(
@@ -723,6 +751,17 @@ def get_schema():
         schema.Option(
             display = "Flipped",
             value = "flipped",
+        ),
+    ]
+
+    sort_options = [
+        schema.Option(
+            display = "Lowest altitude",
+            value = "altitude",
+        ),
+        schema.Option(
+            display = "Closest (counting altitude)",
+            value = "closest",
         ),
     ]
 
@@ -770,6 +809,28 @@ def get_schema():
                 desc = "Show all aircraft, not just commercial ones",
                 icon = "plane",
                 default = False,
+            ),
+            schema.Text(
+                id = "min_altitude",
+                name = "Minimum Altitude (ft)",
+                desc = "Ignore aircraft below this altitude. Use 0 to include arrivals and departures near an airport. Aircraft on the ground are always ignored.",
+                icon = "arrowUp",
+                default = "1000",
+            ),
+            schema.Dropdown(
+                id = "sort_by",
+                name = "Show",
+                desc = "Which aircraft to show when several are in the area",
+                icon = "sort",
+                default = sort_options[0].value,
+                options = sort_options,
+            ),
+            schema.Text(
+                id = "radar_radius_km",
+                name = "Radar Range (km)",
+                desc = "Distance from home to the edge of the radar view. Match it to the radius set in the FlightRadar24 integration.",
+                icon = "circleDot",
+                default = "50",
             ),
             schema.Text(
                 id = "radar_degree_offset",

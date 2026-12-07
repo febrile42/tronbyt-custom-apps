@@ -13,3 +13,18 @@ This exists to run an app on real hardware *before* it is merged upstream.
 A very dim clock, for use as a night mode below the panel's hardware brightness
 floor. Landed here untested as a starting point; reviewed and revised in
 subsequent commits before going on hardware.
+
+## apps/flightsnearby-dev
+
+A copy of upstream `flightsnearby_ha` (tronbyt/apps at `beac33e18`) for seeing
+which plane you can hear. Upstream hard-codes a 1000 ft floor and picks the
+lowest flight, so arrivals and departures near an airport never show. This
+build adds, with upstream's behaviour as every default:
+
+- **Minimum Altitude (ft)** — `0` includes low traffic; aircraft on the ground
+  are always skipped.
+- **Show: Closest (counting altitude)** — ranks by straight-line distance from
+  home, so a plane overhead beats one low on the horizon.
+- **Radar Range (km)** — upstream draws a fixed 50 km radar; match it to the
+  FlightRadar24 integration's radius.
+- Altitudes under 10,000 ft are shown in feet instead of rounding to `0k`.
