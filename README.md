@@ -28,6 +28,9 @@ build adds, with upstream's behaviour as every default:
 - **Radar Range (km)** — upstream draws a fixed 50 km radar; match it to the
   FlightRadar24 integration's radius.
 - Altitudes under 10,000 ft are shown in feet instead of rounding to `0k`.
+- Without a Logostream key, the airline's square logo comes from FlightAware's
+  image server (keyless, cached a day per airline). It is not an offered API,
+  so if it stops answering the app falls back to the generic tail.
 
 Upstream's aircraft table `db.star` is renamed `types_db.star` here: for custom
 apps the server runs the first `.star` file in the directory alphabetically and

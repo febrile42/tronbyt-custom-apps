@@ -374,6 +374,8 @@ def get_airplane_shape(flight):
 
     return SHAPES["unknown"]
 
+FLIGHTAWARE_LOGO_URL = "https://www.flightaware.com/images/airline_logos/90p/%s.png"
+
 def get_entity_status(ha_server, entity_id, token):
     if ha_server == None:
         #fail("Home Assistant server not configured")
@@ -589,6 +591,7 @@ def main(config):
     home_lat = None
     home_lon = None
     media_image = None
+    media_is_tail = True  # tail art is drawn flipped/unflipped; a square logo never is
 
     if not ha_server or not entity_id or not token:
         # Dummy data for preview
@@ -650,6 +653,15 @@ def main(config):
                 if res.status_code == 200:
                     media_image = res.body()
 
+        # No Logostream key (or no match): FlightAware's square airline logos need no
+        # key. Not an offered API but the images behind their own site, so any
+        # failure just falls through to the generic tail.
+        if media_image == None and icao:
+            res = http.get(FLIGHTAWARE_LOGO_URL % icao, ttl_seconds = 86400)
+            if res.status_code == 200 and res.headers.get("Content-Type", "").startswith("image/"):
+                media_image = res.body()
+                media_is_tail = False
+
         if media_image == None:
             # Final fallback to generic "unknown tail" image
             media_image = UNKNOWN_TAIL_ASSET_2X.readall() if canvas.is2x() else UNKNOWN_TAIL_ASSET.readall()
@@ -704,6 +716,9 @@ def main(config):
     display = render.Row(
         children = [
             render.Box(
+                width = 28 * scale,
+                child = render.Image(src = media_image, height = 26 * scale, width = 26 * scale),
+            ) if not media_is_tail else render.Box(
                 width = 28 * scale,
                 #child = render.Image(ico),
                 child = filter.FlipHorizontal(
