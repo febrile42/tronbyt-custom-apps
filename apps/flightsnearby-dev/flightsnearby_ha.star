@@ -6,7 +6,6 @@ Author: motoridersd
 """
 
 load("cache.star", "cache")
-load("db.star", "DB")
 load("encoding/json.star", "json")
 load("filter.star", "filter")
 load("http.star", "http")
@@ -47,6 +46,7 @@ load("images/unknown_tail@2x.png", UNKNOWN_TAIL_ASSET_2X = "file")
 load("math.star", "math")
 load("render.star", "canvas", "render")
 load("schema.star", "schema")
+load("types_db.star", "DB")
 
 SHAPES = {
     "airliner": {"1x": AIRLINER_ASSET, "2x": AIRLINER_ASSET_2X},

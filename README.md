@@ -28,3 +28,7 @@ build adds, with upstream's behaviour as every default:
 - **Radar Range (km)** — upstream draws a fixed 50 km radar; match it to the
   FlightRadar24 integration's radius.
 - Altitudes under 10,000 ft are shown in feet instead of rounding to `0k`.
+
+Upstream's aircraft table `db.star` is renamed `types_db.star` here: for custom
+apps the server runs the first `.star` file in the directory alphabetically and
+ignores the manifest's `fileName`.
